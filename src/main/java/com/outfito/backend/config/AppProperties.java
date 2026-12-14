@@ -2,7 +2,7 @@ package com.outfito.backend.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-// LEARNING NOTE: A record makes the grouped application settings immutable and constructor-bound.
+
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
     Cors cors, Shipping shipping, Payment payment, Pincode pincode, Admin admin) {
