@@ -15,7 +15,8 @@ public record VendorProductResponse(
     BigDecimal salePrice,
     List<String> sizes,
     String image,
-    int stockQuantity) {
+    int stockQuantity,
+    int deliveryDays) {
   public static VendorProductResponse from(Product product) {
     return new VendorProductResponse(
         product.getId(),
@@ -28,6 +29,7 @@ public record VendorProductResponse(
         product.getSalePrice(),
         List.copyOf(product.getSizes()),
         product.getImage(),
-        product.getStockQuantity());
+        product.getStockQuantity(),
+        product.getDeliveryDays());
   }
 }

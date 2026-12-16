@@ -30,6 +30,8 @@ public class CartService {
       throw new BadRequestException("Quantity must be between 1 and 10.");
     User user = user(email);
     Product product = product(r.productId());
+    if (product.getStockQuantity() == 0)
+      throw new BadRequestException("This product is out of stock.");
     if (!product.getSizes().contains(r.size()))
       throw new BadRequestException("Choose a valid size for this product.");
     var existing = cart.findByUserEmailAndProductIdAndSize(email, product.getId(), r.size());
@@ -38,6 +40,8 @@ public class CartService {
     else item.setQuantity(r.quantity());
     if (item.getQuantity() > 10)
       throw new BadRequestException("Quantity must be between 1 and 10.");
+    if (item.getQuantity() > product.getStockQuantity())
+      throw new BadRequestException("Only " + product.getStockQuantity() + " item(s) are available.");
     return CartItemResponse.from(cart.save(item));
   }
 
@@ -46,6 +50,8 @@ public class CartService {
     if (quantity < 1 || quantity > 10)
       throw new BadRequestException("Quantity must be between 1 and 10.");
     CartItemEntity row = owned(email, id);
+    if (quantity > row.getProduct().getStockQuantity())
+      throw new BadRequestException("Only " + row.getProduct().getStockQuantity() + " item(s) are available.");
     row.setQuantity(quantity);
     return CartItemResponse.from(row);
   }

@@ -11,6 +11,8 @@ import com.outfito.backend.entity.User;
 import com.outfito.backend.repository.CartItemRepository;
 import com.outfito.backend.repository.OrderRepository;
 import com.outfito.backend.repository.ProductRepository;
+import com.outfito.backend.repository.ReturnRepository;
+import com.outfito.backend.repository.ReplacementRepository;
 import com.outfito.backend.repository.UserRepository;
 import java.math.BigDecimal;
 import java.util.List;
@@ -29,13 +31,17 @@ class VendorServiceTest {
   @Mock OrderRepository orders;
   @Mock CartItemRepository cartItems;
   @Mock ProductImageStorageService images;
+  @Mock StockNotificationService stockNotifications;
+  @Mock ReturnRepository returns;
+  @Mock ReplacementRepository replacements;
 
   @Test
   void pendingVendorCannotUseProductPortal() {
     User vendor =
         new User("Seller", "seller@example.com", "9876543210", "hash", List.of("Clothing"));
     when(users.findByEmail(vendor.getEmail())).thenReturn(Optional.of(vendor));
-    VendorService service = new VendorService(users, products, orders, cartItems, images);
+    VendorService service =
+        new VendorService(users, products, orders, cartItems, images, stockNotifications, returns, replacements);
 
     assertThatThrownBy(() -> service.products(vendor.getEmail()))
         .isInstanceOf(AccessDeniedException.class);
@@ -63,7 +69,8 @@ class VendorServiceTest {
             List.of("M", "L"),
             "/images/shirt.jpg",
             10);
-    VendorService service = new VendorService(users, products, orders, cartItems, images);
+    VendorService service =
+        new VendorService(users, products, orders, cartItems, images, stockNotifications, returns, replacements);
 
     var result = service.createProduct(vendor.getEmail(), request);
 

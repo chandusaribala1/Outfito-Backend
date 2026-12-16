@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.outfito.backend.dto.ProductResponse;
 import com.outfito.backend.exception.ResourceNotFoundException;
 import com.outfito.backend.service.ProductService;
+import com.outfito.backend.service.StockNotificationService;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ProductControllerTest {
   @Autowired MockMvc mvc;
   @MockitoBean ProductService products;
+  @MockitoBean StockNotificationService stockNotifications;
 
   @Test
   @DisplayName("list_products_returnsPlainArray")
@@ -42,10 +44,13 @@ class ProductControllerTest {
                     List.of("M"),
                     "/images/tee.jpg",
                     true,
-                    false)));
+                    false,
+                    5,
+                    60)));
     mvc.perform(get("/api/products"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value("tee"));
+        .andExpect(jsonPath("$[0].id").value("tee"))
+        .andExpect(jsonPath("$[0].stockQuantity").value(60));
   }
 
   @Test

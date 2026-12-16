@@ -10,9 +10,17 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/orders")
 public class AdminOrderController {
   private final OrderService orders;
+  private final com.outfito.backend.service.AdminService admin;
 
-  public AdminOrderController(OrderService orders) {
+  public AdminOrderController(OrderService orders, com.outfito.backend.service.AdminService admin) {
     this.orders = orders;
+    this.admin = admin;
+  }
+
+  @GetMapping
+  public org.springframework.data.domain.Page<OrderResponse> list(
+      org.springframework.data.domain.Pageable pageable) {
+    return admin.orders(pageable);
   }
 
   @PutMapping("/{id}/status")

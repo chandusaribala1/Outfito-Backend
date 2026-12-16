@@ -2,6 +2,7 @@ package com.outfito.backend.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "order_items")
@@ -48,6 +49,12 @@ public class OrderItemEntity {
 
   @Column(nullable = false)
   private int quantity;
+
+  @Column(name = "expected_delivery_date")
+  private LocalDate expectedDeliveryDate;
+
+  @Column(name = "delivered_at")
+  private LocalDate deliveredAt;
 
   protected OrderItemEntity() {}
 
@@ -138,4 +145,9 @@ public class OrderItemEntity {
   public int getQuantity() {
     return quantity;
   }
+
+  public LocalDate getExpectedDeliveryDate() { return expectedDeliveryDate; }
+  public void setExpectedDeliveryDate(LocalDate date) { expectedDeliveryDate = date; }
+  public LocalDate getDeliveredAt() { return deliveredAt; }
+  public void setDeliveredAt(LocalDate date) { deliveredAt = date; }
 }

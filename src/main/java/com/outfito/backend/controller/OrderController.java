@@ -39,4 +39,18 @@ public class OrderController {
   public ResponseEntity<OrderResponse> cancel(Authentication auth, @PathVariable Long id) {
     return ResponseEntity.ok(orders.cancelOrder(auth.getName(), id));
   }
+
+  @PostMapping("/{orderId}/items/{itemId}/return")
+  public ResponseEntity<ItemServiceRequestResponse> requestReturn(Authentication auth,
+      @PathVariable Long orderId, @PathVariable Long itemId) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(orders.requestReturn(auth.getName(), orderId, itemId));
+  }
+
+  @PostMapping("/{orderId}/items/{itemId}/replacement")
+  public ResponseEntity<ItemServiceRequestResponse> requestReplacement(Authentication auth,
+      @PathVariable Long orderId, @PathVariable Long itemId) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(orders.requestReplacement(auth.getName(), orderId, itemId));
+  }
 }

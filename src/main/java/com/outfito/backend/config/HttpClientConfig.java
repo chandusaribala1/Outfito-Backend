@@ -15,7 +15,9 @@ public class HttpClientConfig {
   @Bean
   //pincode
   RestTemplate restTemplate(RestTemplateBuilder builder) {
-    return builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(5)).build();
+    return builder.connectTimeout(Duration.ofSeconds(5))
+      .readTimeout(Duration.ofSeconds(5))
+      .build();
   }
 
   @Bean

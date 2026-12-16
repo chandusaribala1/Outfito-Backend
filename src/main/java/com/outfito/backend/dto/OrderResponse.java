@@ -17,6 +17,11 @@ public record OrderResponse(
     BigDecimal shippingFee,
     String paymentStatus) {
   public static OrderResponse from(OrderEntity o) {
+    return from(o, java.util.Map.of(), java.util.Map.of());
+  }
+
+  public static OrderResponse from(OrderEntity o, java.util.Map<Long, String> returnStatuses,
+      java.util.Map<Long, String> replacementStatuses) {
     var a = o.getAddress();
     var address =
         new AddressRequest(
@@ -27,11 +32,22 @@ public record OrderResponse(
         o.getCreatedAt(),
         label(o.getStatus()),
         address,
-        o.getItems().stream().map(OrderItemResponse::from).toList(),
+        o.getItems().stream()
+            .map(
+                item ->
+                    OrderItemResponse.from(
+                        item,
+                        statusFor(returnStatuses, item.getId()),
+                        statusFor(replacementStatuses, item.getId())))
+            .toList(),
         o.getTotal(),
         o.getSubtotal(),
         o.getShippingFee(),
         o.getPaymentStatus());
+  }
+
+  private static String statusFor(java.util.Map<Long, String> statuses, Long itemId) {
+    return itemId == null ? null : statuses.get(itemId);
   }
 
   private static String label(OrderEntity.OrderStatus status) {

@@ -76,7 +76,9 @@ class ProductServiceTest {
   @DisplayName("get_existingId_returnsProduct")
   void get_existingId_returnsProduct() {
     when(repository.findById("tee")).thenReturn(Optional.of(tee));
-    assertThat(service.get("tee").name()).isEqualTo("Essential Cotton Tee");
+    var response = service.get("tee");
+    assertThat(response.name()).isEqualTo("Essential Cotton Tee");
+    assertThat(response.stockQuantity()).isEqualTo(50);
   }
 
   @Test

@@ -2,12 +2,14 @@ package com.outfito.backend.service;
 
 import com.outfito.backend.dto.*;
 import com.outfito.backend.entity.User;
+import com.outfito.backend.dto.OrderResponse;
 import com.outfito.backend.exception.ResourceNotFoundException;
 import com.outfito.backend.repository.*;
 import java.time.*;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +34,16 @@ public class AdminService {
     return new AdminStatsResponse(
         users.countByRole(User.Role.VENDOR),
         products.count(),
+        orders.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(bounds[0], bounds[1]),
         orders.sumPaidBetween(bounds[0], bounds[1]));
+  }
+
+  @Transactional(readOnly = true)
+  public org.springframework.data.domain.Page<OrderResponse> orders(
+      org.springframework.data.domain.Pageable pageable) {
+    var latestFirst =
+        pageable.withSort(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+    return orders.findAll(latestFirst).map(OrderResponse::from);
   }
 
   @Transactional(readOnly = true)

@@ -59,6 +59,9 @@ public class Product {
   @Column(name = "stock_quantity", nullable = false)
   private int stockQuantity;
 
+  @Column(name = "delivery_days", nullable = false)
+  private int deliveryDays = 5;
+
   @Version
   @Column(nullable = false)
   private Long version = 0L;
@@ -129,10 +132,13 @@ public class Product {
   }
 
   public void reduceStock(int amount) {
+    if (amount < 0 || stockQuantity < amount)
+      throw new IllegalArgumentException("Stock cannot become negative.");
     stockQuantity -= amount;
   }
 
   public void restoreStock(int amount) {
+    if (amount < 0) throw new IllegalArgumentException("Restored quantity must not be negative.");
     stockQuantity += amount;
   }
 
@@ -191,6 +197,10 @@ public class Product {
   public int getStockQuantity() {
     return stockQuantity;
   }
+
+  public int getDeliveryDays() { return deliveryDays; }
+
+  public void setDeliveryDays(int deliveryDays) { this.deliveryDays = deliveryDays; }
 
   public Long getVersion() {
     return version;

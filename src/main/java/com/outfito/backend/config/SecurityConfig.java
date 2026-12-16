@@ -90,6 +90,10 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/auth/logout")
                     .authenticated()
+                    .requestMatchers(HttpMethod.POST, "/api/products/*/stock-notifications")
+                    .hasRole("CUSTOMER")
+                    .requestMatchers("/api/stock-notifications/**")
+                    .hasRole("CUSTOMER")
                     .requestMatchers(HttpMethod.GET, "/api/products/**")
                     .access(
                         (authentication, context) -> {

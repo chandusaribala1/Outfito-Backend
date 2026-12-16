@@ -25,6 +25,9 @@ class OrderServiceTest {
   @Mock UserRepository users;
   @Mock ProductRepository products;
   @Mock PaymentClient payment;
+  @Mock StockNotificationService stockNotifications;
+  @Mock ReturnRepository returns;
+  @Mock ReplacementRepository replacements;
   OrderService service;
   User user;
   Product product;
@@ -40,7 +43,8 @@ class OrderServiceTest {
             new AppProperties.Payment("http://localhost:8080", new BigDecimal("100000")),
             new AppProperties.Pincode("https://api.postalpincode.in"),
             new AppProperties.Admin("", ""));
-    service = new OrderService(orders, cart, users, products, props, payment);
+    service = new OrderService(orders, cart, users, products, props, payment,
+        stockNotifications, returns, replacements);
     user = new User("Shopper", "shopper@example.com", "9876543210", "hash", User.Role.CUSTOMER);
     product =
         new Product(
@@ -72,21 +76,43 @@ class OrderServiceTest {
     when(cart.entities("shopper@example.com")).thenReturn(rows);
     lenient().when(orders.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     lenient().when(orders.save(any())).thenAnswer(call -> call.getArgument(0));
+    rows.forEach(
+        row ->
+            lenient()
+                .when(products.findByIdForUpdate(row.getProduct().getId()))
+                .thenReturn(Optional.of(row.getProduct())));
     lenient()
         .when(payment.charge(anyString(), any()))
         .thenReturn(new PaymentResult.Success("txn-1"));
   }
 
   @Test
-  @DisplayName("placeOrder_validCart_savesOrderReducesStockAndClearsCart")
-  void placeOrder_validCart_savesOrderReducesStockAndClearsCart() {
+  @DisplayName("placeOrder_quantityTwo_reducesSharedStockByTwo")
+  void placeOrder_quantityTwo_reducesSharedStockByTwo() {
+    product =
+        new Product(
+            "tee",
+            "Tee",
+            "Brand",
+            "Men",
+            "T-shirts",
+            "Desc",
+            new BigDecimal("2500"),
+            new BigDecimal("1800"),
+            new BigDecimal("4.0"),
+            List.of("M"),
+            "/images/tee.jpg",
+            false,
+            true,
+            40);
+    row = new CartItemEntity(user, product, "M", 2);
     happyMocks(List.of(row));
     ArgumentCaptor<OrderEntity> captor = ArgumentCaptor.forClass(OrderEntity.class);
     var response = service.placeOrder("shopper@example.com", request());
     verify(orders).save(captor.capture());
     verify(products, never()).delete(any());
     verify(cart).clear("shopper@example.com");
-    assertThat(product.getStockQuantity()).isEqualTo(7);
+    assertThat(product.getStockQuantity()).isEqualTo(38);
     assertThat(captor.getValue().getItems()).hasSize(1);
     assertThat(response.paymentStatus()).isEqualTo("PAID");
   }
@@ -173,8 +199,8 @@ class OrderServiceTest {
             BigDecimal.ONE,
             "M",
             2));
-    when(orders.findByIdAndUserEmail(7L, "shopper@example.com")).thenReturn(Optional.of(order));
-    when(products.findById("tee")).thenReturn(Optional.of(product));
+    when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
+    when(products.findByIdForUpdate("tee")).thenReturn(Optional.of(product));
     assertThat(service.cancelOrder("shopper@example.com", 7L).status()).isEqualTo("Cancelled");
     assertThat(product.getStockQuantity()).isEqualTo(8);
   }
@@ -191,7 +217,7 @@ class OrderServiceTest {
             BigDecimal.ONE,
             new OrderEntity.Address(
                 "Shopper", "9876543210", "12 Market St", "Delhi", "Delhi", "110001"));
-    when(orders.findByIdAndUserEmail(7L, "shopper@example.com")).thenReturn(Optional.of(order));
+    when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
     assertThatThrownBy(() -> service.cancelOrder("shopper@example.com", 7L))
         .isInstanceOf(BadRequestException.class);
   }
@@ -208,7 +234,7 @@ class OrderServiceTest {
             BigDecimal.ONE,
             new OrderEntity.Address(
                 "Shopper", "9876543210", "12 Market St", "Delhi", "Delhi", "110001"));
-    when(orders.findById(7L)).thenReturn(Optional.of(order));
+    when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
     assertThat(service.updateStatus(7L, "SHIPPED").status()).isEqualTo("Shipped");
   }
 
@@ -224,8 +250,32 @@ class OrderServiceTest {
             BigDecimal.ONE,
             new OrderEntity.Address(
                 "Shopper", "9876543210", "12 Market St", "Delhi", "Delhi", "110001"));
-    when(orders.findById(7L)).thenReturn(Optional.of(order));
+    when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
     assertThatThrownBy(() -> service.updateStatus(7L, "DELIVERED"))
         .isInstanceOf(BadRequestException.class);
+  }
+
+  @Test
+  @DisplayName("updateStatus_shippedToDelivered_recordsActualDeliveryDate")
+  void updateStatus_shippedToDelivered_recordsActualDeliveryDate() {
+    var order =
+        new OrderEntity(
+            user,
+            OrderEntity.OrderStatus.SHIPPED,
+            BigDecimal.ONE,
+            BigDecimal.ZERO,
+            BigDecimal.ONE,
+            new OrderEntity.Address(
+                "Shopper", "9876543210", "12 Market St", "Delhi", "Delhi", "110001"));
+    var item =
+        new OrderItemEntity(
+            "tee", "Tee", "Brand", "Men", "/images/tee.jpg", BigDecimal.TEN,
+            BigDecimal.ONE, "M", 1);
+    order.addItem(item);
+    order.setStatus(OrderEntity.OrderStatus.SHIPPED);
+    when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
+
+    assertThat(service.updateStatus(7L, "DELIVERED").status()).isEqualTo("Delivered");
+    assertThat(item.getDeliveredAt()).isEqualTo(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
   }
 }

@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,9 @@ public class VendorService {
   private final OrderRepository orders;
   private final CartItemRepository cartItems;
   private final ProductImageStorageService images;
+  private final StockNotificationService stockNotifications;
+  private final ReturnRepository returns;
+  private final ReplacementRepository replacements;
 
   @Transactional(readOnly = true)
   public UserResponse status(String email) {
@@ -97,6 +101,7 @@ public class VendorService {
             false,
             request.stockQuantity());
     product.setVendor(vendor);
+    product.setDeliveryDays(request.deliveryDays());
     return VendorProductResponse.from(products.save(product));
   }
 
@@ -106,9 +111,13 @@ public class VendorService {
     User vendor = approvedVendor(email);
     Product current =
         products
-            .findByIdAndVendor_Id(id, vendor.getId())
+            .findByIdAndVendor_IdForUpdate(id, vendor.getId())
             .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
-    return updateProduct(current, request);
+    int oldStock = current.getStockQuantity();
+    VendorProductResponse updated = updateProduct(current, request);
+    if (request.stockQuantity() > oldStock && stockNotifications != null)
+      stockNotifications.publishIfAvailable(current);
+    return updated;
   }
 
   @Transactional
@@ -117,10 +126,14 @@ public class VendorService {
     User vendor = approvedVendor(email);
     Product current =
         products
-            .findByIdAndVendor_Id(id, vendor.getId())
+            .findByIdAndVendor_IdForUpdate(id, vendor.getId())
             .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+    int oldStock = current.getStockQuantity();
     String imageUrl = image == null || image.isEmpty() ? request.image() : images.store(image);
-    return updateProduct(current, withImage(request, imageUrl));
+    VendorProductResponse updated = updateProduct(current, withImage(request, imageUrl));
+    if (request.stockQuantity() > oldStock && stockNotifications != null)
+      stockNotifications.publishIfAvailable(current);
+    return updated;
   }
 
   private VendorProductResponse updateProduct(Product current, VendorProductRequest request) {
@@ -142,6 +155,7 @@ public class VendorService {
             current.isFeatured(),
             request.stockQuantity());
     current.update(replacement);
+    current.setDeliveryDays(request.deliveryDays());
     return VendorProductResponse.from(current);
   }
 
@@ -157,7 +171,8 @@ public class VendorService {
         request.salePrice(),
         request.sizes(),
         imageUrl,
-        request.stockQuantity());
+        request.stockQuantity(),
+        request.deliveryDays());
   }
 
   @Transactional
@@ -173,37 +188,15 @@ public class VendorService {
   }
 
   @Transactional(readOnly = true)
-  public List<VendorOrderResponse> orders(String email) {
+  public org.springframework.data.domain.Page<VendorOrderResponse> orders(
+      String email, org.springframework.data.domain.Pageable pageable) {
     User vendor = approvedVendor(email);
-    return orders.findVendorOrders(vendor.getId()).stream()
-        .map(
-            order -> {
-              var items =
-                  order.getItems().stream()
-                      .filter(item -> belongsTo(item, vendor.getId()))
-                      .toList();
-              BigDecimal sales =
-                  items.stream()
-                      .map(
-                          item ->
-                              item.getSalePrice().multiply(BigDecimal.valueOf(item.getQuantity())))
-                      .reduce(BigDecimal.ZERO, BigDecimal::add);
-              var address = order.getAddress();
-              return new VendorOrderResponse(
-                  order.getId(),
-                  order.getCreatedAt(),
-                  order.getStatus().name(),
-                  new AddressRequest(
-                      address.fullName(),
-                      address.mobile(),
-                      address.addressLine(),
-                      address.city(),
-                      address.state(),
-                      address.postalCode()),
-                  items.stream().map(OrderItemResponse::from).toList(),
-                  sales);
-            })
-        .toList();
+    var latestFirst =
+        pageable.withSort(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+    var page = orders.findVendorOrders(vendor.getId(), latestFirst);
+    List<VendorOrderResponse> responses = vendorOrderResponses(page.getContent(), vendor.getId());
+    return new org.springframework.data.domain.PageImpl<>(
+        responses, latestFirst, page.getTotalElements());
   }
 
   @Transactional
@@ -234,11 +227,67 @@ public class VendorService {
       throw new BadRequestException(
           "Tracking can only move from confirmed to shipped to delivered.");
     item.setTrackingStatus(next);
+    if (next == OrderItemEntity.TrackingStatus.DELIVERED) item.setDeliveredAt(LocalDate.now(BUSINESS_ZONE));
     order.updateStatusFromItems();
-    return orders(email).stream()
-        .filter(row -> row.id().equals(orderId))
-        .findFirst()
+    return vendorOrderResponse(order, vendor.getId());
+  }
+
+  @Transactional
+  public VendorOrderResponse updateExpectedDelivery(String email, Long orderId, Long itemId,
+      LocalDate date) {
+    User vendor = approvedVendor(email);
+    if (date.isBefore(LocalDate.now(BUSINESS_ZONE)) || date.isAfter(LocalDate.now(BUSINESS_ZONE).plusDays(90)))
+      throw new BadRequestException("Expected delivery date must be within the next 90 days.");
+    OrderEntity order = orders.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order not found."));
+    OrderItemEntity item = order.getItems().stream()
+        .filter(row -> row.getId().equals(itemId) && belongsTo(row, vendor.getId()))
+        .findFirst().orElseThrow(() -> new ResourceNotFoundException("Order item not found."));
+    if (item.getTrackingStatus() == OrderItemEntity.TrackingStatus.DELIVERED
+        || item.getTrackingStatus() == OrderItemEntity.TrackingStatus.CANCELLED)
+      throw new BadRequestException("Delivery date cannot be changed for a completed item.");
+    item.setExpectedDeliveryDate(date);
+    return vendorOrderResponse(order, vendor.getId());
+  }
+
+  private VendorOrderResponse vendorOrderResponse(OrderEntity order, Long vendorId) {
+    return vendorOrderResponses(List.of(order), vendorId).getFirst();
+  }
+
+  private List<VendorOrderResponse> vendorOrderResponses(List<OrderEntity> source, Long vendorId) {
+    var vendorItems = source.stream().flatMap(order -> order.getItems().stream())
+        .filter(item -> belongsTo(item, vendorId)).toList();
+    var allItemIds = vendorItems.stream().map(OrderItemEntity::getId).toList();
+    var productIds = vendorItems.stream().map(OrderItemEntity::getProductId).distinct().toList();
+    var returnStatuses = new java.util.HashMap<Long, String>();
+    var replacementStatuses = new java.util.HashMap<Long, String>();
+    var currentStocks = new java.util.HashMap<String, Integer>();
+    if (!allItemIds.isEmpty()) {
+      if (returns != null) returns.findAllByItem_IdIn(allItemIds)
+          .forEach(request -> returnStatuses.put(request.getItem().getId(), request.getStatus()));
+      if (replacements != null) replacements.findAllByItem_IdIn(allItemIds)
+          .forEach(request -> replacementStatuses.put(request.getItem().getId(), request.getStatus()));
+    }
+    if (!productIds.isEmpty()) {
+      products.findAllById(productIds)
+          .forEach(product -> currentStocks.put(product.getId(), product.getStockQuantity()));
+    }
+    return source.stream().map(order -> vendorOrderResponse(
+        order, vendorId, returnStatuses, replacementStatuses, currentStocks)).toList();
+  }
+
+  private VendorOrderResponse vendorOrderResponse(OrderEntity order, Long vendorId,
+      java.util.Map<Long, String> returnStatuses, java.util.Map<Long, String> replacementStatuses,
+      java.util.Map<String, Integer> currentStocks) {
+    var items = order.getItems().stream().filter(item -> belongsTo(item, vendorId)).toList();
+    BigDecimal sales = items.stream()
+        .map(item -> item.getSalePrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
+    var address = order.getAddress();
+    return new VendorOrderResponse(order.getId(), order.getCreatedAt(), order.getStatus().name(),
+        new AddressRequest(address.fullName(), address.mobile(), address.addressLine(), address.city(), address.state(), address.postalCode()),
+        items.stream().map(item -> OrderItemResponse.from(item, returnStatuses.get(item.getId()),
+            replacementStatuses.get(item.getId()), currentStocks.get(item.getProductId()))).toList(), sales);
   }
 
   private boolean belongsTo(OrderItemEntity item, Long vendorId) {

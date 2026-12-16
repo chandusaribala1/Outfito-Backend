@@ -81,8 +81,9 @@ public class VendorController {
   }
 
   @GetMapping("/orders")
-  public List<VendorOrderResponse> orders(Authentication auth) {
-    return vendors.orders(auth.getName());
+  public org.springframework.data.domain.Page<VendorOrderResponse> orders(
+      Authentication auth, org.springframework.data.domain.Pageable pageable) {
+    return vendors.orders(auth.getName(), pageable);
   }
 
   @PatchMapping("/orders/{orderId}/items/{itemId}/tracking")
@@ -92,5 +93,11 @@ public class VendorController {
       @PathVariable Long itemId,
       @Valid @RequestBody TrackingStatusRequest request) {
     return vendors.updateTracking(auth.getName(), orderId, itemId, request.status());
+  }
+
+  @PatchMapping("/orders/{orderId}/items/{itemId}/delivery-date")
+  public VendorOrderResponse deliveryDate(Authentication auth, @PathVariable Long orderId,
+      @PathVariable Long itemId, @Valid @RequestBody ExpectedDeliveryRequest request) {
+    return vendors.updateExpectedDelivery(auth.getName(), orderId, itemId, request.date());
   }
 }

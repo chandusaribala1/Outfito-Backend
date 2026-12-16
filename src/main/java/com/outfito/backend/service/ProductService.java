@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProductService {
   private final ProductRepository products;
+  private final StockNotificationService stockNotifications;
 
   @Transactional(
       readOnly =
@@ -37,19 +38,21 @@ public class ProductService {
     if (subcategory != null && !subcategory.isBlank())
       filter = filter.and(p -> p.getSubcategory().equalsIgnoreCase(subcategory));
     if (search != null && !search.isBlank()) {
-      String term = search.toLowerCase();
+      String term = search.toLowerCase().trim();
+      var terms = searchTerms(term);
       filter =
           filter.and(
               p ->
-                  (p.getName()
+                  terms.stream().anyMatch(alias -> fuzzyContains(
+                      (p.getName()
                           + " "
                           + p.getBrand()
                           + " "
                           + p.getCategory()
                           + " "
-                          + p.getSubcategory())
-                      .toLowerCase()
-                      .contains(term));
+                          + p.getSubcategory()
+                          + " "
+                          + p.getDescription()).toLowerCase(), alias)));
     }
     if (size != null && !size.isBlank()) filter = filter.and(p -> p.getSizes().contains(size));
     if (maxPrice != null) filter = filter.and(p -> p.getSalePrice().compareTo(maxPrice) <= 0);
@@ -65,6 +68,39 @@ public class ProductService {
     return (comparator == null ? stream : stream.sorted(comparator))
         .map(ProductResponse::from)
         .toList();
+  }
+
+  private List<String> searchTerms(String query) {
+    String normalized = query.replaceAll("[^a-z0-9 ]", " ").trim();
+    var terms = new java.util.LinkedHashSet<String>();
+    for (String token : normalized.split("\\s+")) {
+      if (token.matches("phant|pant|pants|trouser|trousers"))
+        terms.addAll(List.of("pant", "jean", "trouser", "jogger", "chino"));
+      else if (!token.isBlank()) terms.add(token);
+    }
+    return List.copyOf(terms);
+  }
+
+  private boolean fuzzyContains(String text, String term) {
+    if (text.contains(term)) return true;
+    if (term.length() < 4) return false;
+    for (String word : text.split("[^a-z0-9]+")) {
+      if (Math.abs(word.length() - term.length()) <= 1 && editDistanceAtMostOne(word, term))
+        return true;
+    }
+    return false;
+  }
+
+  private boolean editDistanceAtMostOne(String left, String right) {
+    int i = 0, j = 0, edits = 0;
+    while (i < left.length() && j < right.length()) {
+      if (left.charAt(i) == right.charAt(j)) { i++; j++; continue; }
+      if (++edits > 1) return false;
+      if (left.length() > right.length()) i++;
+      else if (right.length() > left.length()) j++;
+      else { i++; j++; }
+    }
+    return edits + left.length() - i + right.length() - j <= 1;
   }
 
   @Transactional(readOnly = true)
@@ -84,8 +120,9 @@ public class ProductService {
   public ProductResponse update(String id, AdminProductRequest r) {
     Product current =
         products
-            .findById(id)
+            .findByIdForUpdate(id)
             .orElseThrow(() -> new ResourceNotFoundException("Product not found."));
+    int oldStock = current.getStockQuantity();
     // LEARNING NOTE: Optional.ofNullable keeps omitted flags unchanged during a partial admin
     // update.
     boolean featured = Optional.ofNullable(r.featured()).orElse(current.isFeatured());
@@ -106,7 +143,10 @@ public class ProductService {
             newArrival,
             featured,
             r.stockQuantity());
+    replacement.setDeliveryDays(current.getDeliveryDays());
     current.update(replacement);
+    if (r.stockQuantity() > oldStock && stockNotifications != null)
+      stockNotifications.publishIfAvailable(current);
     return ProductResponse.from(current);
   }
 

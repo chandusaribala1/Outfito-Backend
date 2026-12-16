@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("select o from OrderEntity o where o.id = :id ")
+  Optional<OrderEntity> findByIdForUpdate(@Param("id") Long id);
   List<OrderEntity> findByUserEmailOrderByCreatedAtDesc(String email);
 
   Optional<OrderEntity> findByIdAndUserEmail(Long id, String email);
@@ -26,10 +29,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
           + " o.createdAt >= :start and o.createdAt < :end")
   BigDecimal sumPaidBetween(@Param("start") Instant start, @Param("end") Instant end);
 
-  @Query(
-      "select distinct o from OrderEntity o join o.items i where i.vendor.id = :vendorId order by"
-          + " o.createdAt desc")
-  List<OrderEntity> findVendorOrders(@Param("vendorId") Long vendorId);
+  @Query(value = "select distinct o from OrderEntity o join o.items i where i.vendor.id = :vendorId",
+      countQuery = "select count(distinct o.id) from OrderEntity o join o.items i where i.vendor.id = :vendorId")
+  org.springframework.data.domain.Page<OrderEntity> findVendorOrders(
+      @Param("vendorId") Long vendorId, org.springframework.data.domain.Pageable pageable);
 
   @Query(
       "select count(distinct o.id) from OrderEntity o join o.items i where i.vendor.id = :vendorId")
