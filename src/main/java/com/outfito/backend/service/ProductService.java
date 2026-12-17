@@ -4,6 +4,10 @@ import com.outfito.backend.dto.*;
 import com.outfito.backend.entity.Product;
 import com.outfito.backend.exception.ResourceNotFoundException;
 import com.outfito.backend.repository.ProductRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
@@ -18,6 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductService {
   private final ProductRepository products;
   private final StockNotificationService stockNotifications;
+
+  @Transactional(readOnly = true)
+  public Page<ProductResponse> inventory(String search, Pageable pageable) {
+    var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("id"));
+    return products.searchInventory(search.strip(), page).map(ProductResponse::from);
+  }
 
   @Transactional(
       readOnly =

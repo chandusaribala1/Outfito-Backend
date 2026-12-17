@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -189,14 +191,20 @@ public class VendorService {
 
   @Transactional(readOnly = true)
   public org.springframework.data.domain.Page<VendorOrderResponse> orders(
-      String email, org.springframework.data.domain.Pageable pageable) {
+      String email, Pageable pageable) {
     User vendor = approvedVendor(email);
-    var latestFirst =
-        pageable.withSort(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-    var page = orders.findVendorOrders(vendor.getId(), latestFirst);
+    Pageable sortedPageable = PageRequest.of(
+        pageable.getPageNumber(),
+        pageable.getPageSize(),
+        Sort.by(
+            Sort.Order.desc("createdAt"),
+            Sort.Order.desc("id")
+        )
+    );
+    var page = orders.findVendorOrders(vendor.getId(), sortedPageable);
     List<VendorOrderResponse> responses = vendorOrderResponses(page.getContent(), vendor.getId());
     return new org.springframework.data.domain.PageImpl<>(
-        responses, latestFirst, page.getTotalElements());
+        responses, sortedPageable, page.getTotalElements());
   }
 
   @Transactional

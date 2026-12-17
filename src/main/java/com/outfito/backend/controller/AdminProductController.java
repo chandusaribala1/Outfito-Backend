@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 @RestController
@@ -17,7 +19,13 @@ public class AdminProductController {
     this.products = products;
   }
 
-  @GetMapping
+  @GetMapping(params = "page")
+  public Page<ProductResponse> inventory(
+      @RequestParam(defaultValue = "") String search, Pageable pageable) {
+    return products.inventory(search, pageable);
+  }
+
+  @GetMapping(params = "!page")
   public List<ProductResponse> list() {
     return products.list(null, null, null, null, null, null);
   }

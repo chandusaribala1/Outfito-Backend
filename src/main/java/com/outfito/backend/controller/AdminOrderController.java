@@ -19,8 +19,8 @@ public class AdminOrderController {
 
   @GetMapping
   public org.springframework.data.domain.Page<OrderResponse> list(
-      org.springframework.data.domain.Pageable pageable) {
-    return admin.orders(pageable);
+      org.springframework.data.domain.Pageable pageable, @RequestParam(defaultValue = "") String search) {
+    return admin.orders(pageable, search);
   }
 
   @PutMapping("/{id}/status")

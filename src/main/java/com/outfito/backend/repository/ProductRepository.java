@@ -1,10 +1,29 @@
 package com.outfito.backend.repository;
 
 import com.outfito.backend.entity.Product;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ProductRepository extends JpaRepository<Product, String> {
+  @Query("""
+      select p from Product p left join p.vendor v
+      where :term = ''
+         or locate(lower(:term), lower(p.id)) > 0
+         or locate(lower(:term), lower(p.name)) > 0
+         or locate(lower(:term), lower(p.brand)) > 0
+         or locate(lower(:term), lower(p.category)) > 0
+         or locate(lower(:term), lower(p.subcategory)) > 0
+         or locate(lower(:term), lower(v.fullName)) > 0
+         or locate(lower(:term), case when p.stockQuantity <= 0 then 'out of stock'
+                                       when p.stockQuantity <= 5 then 'few items left low stock'
+                                       else 'in stock' end) > 0
+      """)
+  Page<Product> searchInventory(@Param("term") String term, Pageable pageable);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @org.springframework.data.jpa.repository.Query("select p from Product p where p.id = :id")
   java.util.Optional<Product> findByIdForUpdate(

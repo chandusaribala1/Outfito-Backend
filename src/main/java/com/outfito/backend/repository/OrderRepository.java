@@ -1,6 +1,8 @@
 package com.outfito.backend.repository;
 
 import com.outfito.backend.entity.OrderEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +13,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
+  @Query("""
+      select o from OrderEntity o
+      where locate(:term, cast(o.id as string)) > 0
+         or locate(lower(:term), lower(o.shipFullName)) > 0
+         or locate(lower(:term), lower(o.user.fullName)) > 0
+         or locate(lower(:term), lower(o.user.email)) > 0
+         or locate(lower(:term), lower(cast(o.status as string))) > 0
+         or exists (select i.id from OrderItemEntity i where i.order = o
+                    and locate(lower(:term), lower(i.name)) > 0)
+      """)
+  Page<OrderEntity> searchAdmin(@Param("term") String term, Pageable pageable);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("select o from OrderEntity o where o.id = :id ")
   Optional<OrderEntity> findByIdForUpdate(@Param("id") Long id);

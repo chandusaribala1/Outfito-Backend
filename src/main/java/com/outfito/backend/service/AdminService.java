@@ -9,6 +9,8 @@ import java.time.*;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -40,10 +42,18 @@ public class AdminService {
 
   @Transactional(readOnly = true)
   public org.springframework.data.domain.Page<OrderResponse> orders(
-      org.springframework.data.domain.Pageable pageable) {
-    var latestFirst =
-        pageable.withSort(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
-    return orders.findAll(latestFirst).map(OrderResponse::from);
+      Pageable pageable, String search) {
+    Pageable sortedPageable = PageRequest.of(
+        pageable.getPageNumber(),
+        pageable.getPageSize(),
+        Sort.by(
+            Sort.Order.desc("createdAt"),
+            Sort.Order.desc("id")
+        )
+    );
+    String term = search.strip().replaceFirst("^#(?=[0-9])", "");
+    var page = term.isEmpty() ? orders.findAll(sortedPageable) : orders.searchAdmin(term, sortedPageable);
+    return page.map(OrderResponse::from);
   }
 
   @Transactional(readOnly = true)
