@@ -25,8 +25,23 @@ public class ProductService {
 
   @Transactional(readOnly = true)
   public Page<ProductResponse> inventory(String search, Pageable pageable) {
+    return inventory(search, "", pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ProductResponse> inventory(String search, String category, Pageable pageable) {
     var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("id"));
-    return products.searchInventory(search.strip(), page).map(ProductResponse::from);
+
+    if (search.isBlank()) {
+      return (category.isBlank() ? products.findAll(page) : products.findByCategoryIgnoreCase(category, page))
+          .map(ProductResponse::from);
+    }
+    var candidates = category.isBlank() ? products.inventoryCandidates() : products.inventoryCandidates(category);
+    var matches = new ProductSearch(search).ranked(candidates, true);
+    int start = (int) Math.min(page.getOffset(), matches.size());
+    int end = (int) Math.min((long) start + page.getPageSize(), matches.size());
+    return new org.springframework.data.domain.PageImpl<>(matches.subList(start, end), page, matches.size())
+        .map(ProductResponse::from);
   }
 
   @Transactional(
@@ -40,30 +55,19 @@ public class ProductService {
       String size,
       BigDecimal maxPrice,
       String sort) {
-    List<Product> source =
-        category == null || category.isBlank()
-            ? products.findAll()
-            : products.findByCategoryIgnoreCase(category);
+    String key = category == null ? "" : category.strip().toLowerCase(java.util.Locale.ROOT);
+    List<String> legacy = switch (key) {
+      case "footwear" -> List.of("shoes", "footwear", "kids footwear");
+      case "accessories" -> List.of("accessories", "handbags");
+      default -> List.of();
+    };
+    List<Product> source = key.isEmpty() ? products.findAll()
+        : products.department(ProductSearch.departments(key), legacy,
+            key.equals("appliances") ? ProductSearch.APPLIANCE_TYPES : List.of());
     Predicate<Product> filter = p -> true;
     if (subcategory != null && !subcategory.isBlank())
       filter = filter.and(p -> p.getSubcategory().equalsIgnoreCase(subcategory));
-    if (search != null && !search.isBlank()) {
-      String term = search.toLowerCase().trim();
-      var terms = searchTerms(term);
-      filter =
-          filter.and(
-              p ->
-                  terms.stream().anyMatch(alias -> fuzzyContains(
-                      (p.getName()
-                          + " "
-                          + p.getBrand()
-                          + " "
-                          + p.getCategory()
-                          + " "
-                          + p.getSubcategory()
-                          + " "
-                          + p.getDescription()).toLowerCase(), alias)));
-    }
+    source = new ProductSearch(search).ranked(source, false);
     if (size != null && !size.isBlank()) filter = filter.and(p -> p.getSizes().contains(size));
     if (maxPrice != null) filter = filter.and(p -> p.getSalePrice().compareTo(maxPrice) <= 0);
     // For a large catalogue these filters should move into the database query.
@@ -72,45 +76,13 @@ public class ProductService {
           case "low" -> Comparator.comparing(Product::getSalePrice);
           case "high" -> Comparator.comparing(Product::getSalePrice).reversed();
           case "newest" -> Comparator.comparing(Product::isNewArrival).reversed();
-          default -> null;
+          default -> key.isEmpty() && (search == null || search.isBlank())
+              ? Comparator.comparing(Product::isFeatured).reversed() : null;
         };
     var stream = source.stream().filter(filter);
     return (comparator == null ? stream : stream.sorted(comparator))
         .map(ProductResponse::from)
         .toList();
-  }
-
-  private List<String> searchTerms(String query) {
-    String normalized = query.replaceAll("[^a-z0-9 ]", " ").trim();
-    var terms = new java.util.LinkedHashSet<String>();
-    for (String token : normalized.split("\\s+")) {
-      if (token.matches("phant|pant|pants|trouser|trousers"))
-        terms.addAll(List.of("pant", "jean", "trouser", "jogger", "chino"));
-      else if (!token.isBlank()) terms.add(token);
-    }
-    return List.copyOf(terms);
-  }
-
-  private boolean fuzzyContains(String text, String term) {
-    if (text.contains(term)) return true;
-    if (term.length() < 4) return false;
-    for (String word : text.split("[^a-z0-9]+")) {
-      if (Math.abs(word.length() - term.length()) <= 1 && editDistanceAtMostOne(word, term))
-        return true;
-    }
-    return false;
-  }
-
-  private boolean editDistanceAtMostOne(String left, String right) {
-    int i = 0, j = 0, edits = 0;
-    while (i < left.length() && j < right.length()) {
-      if (left.charAt(i) == right.charAt(j)) { i++; j++; continue; }
-      if (++edits > 1) return false;
-      if (left.length() > right.length()) i++;
-      else if (right.length() > left.length()) j++;
-      else { i++; j++; }
-    }
-    return edits + left.length() - i + right.length() - j <= 1;
   }
 
   @Transactional(readOnly = true)

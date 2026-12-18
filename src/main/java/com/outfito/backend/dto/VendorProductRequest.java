@@ -8,7 +8,7 @@ public record VendorProductRequest(
     @NotBlank @Size(max = 50) String id,
     @NotBlank @Size(max = 150) String name,
     @NotBlank @Size(max = 100) String brand,
-    @NotBlank @Pattern(regexp = "Men|Women|Kids") String category,
+    @NotBlank @Size(max = 20) String category,
     @NotBlank @Size(max = 50) String subcategory,
     @NotBlank String description,
     @NotNull @Positive BigDecimal price,

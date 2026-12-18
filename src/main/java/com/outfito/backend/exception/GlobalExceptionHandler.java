@@ -89,6 +89,11 @@ public class GlobalExceptionHandler {
     return error(HttpStatus.PAYMENT_REQUIRED, ex.getMessage(), req, Map.of());
   }
 
+  @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+  public org.springframework.http.ResponseEntity<Void> missingResource() {
+    return org.springframework.http.ResponseEntity.notFound().build();
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<ApiError> unexpected(Exception ex, HttpServletRequest req) {
     log.error("Unexpected request failure", ex);

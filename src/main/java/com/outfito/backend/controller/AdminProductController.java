@@ -21,8 +21,9 @@ public class AdminProductController {
 
   @GetMapping(params = "page")
   public Page<ProductResponse> inventory(
-      @RequestParam(defaultValue = "") String search, Pageable pageable) {
-    return products.inventory(search, pageable);
+      @RequestParam(defaultValue = "") String search,
+      @RequestParam(defaultValue = "") String category, Pageable pageable) {
+    return products.inventory(search, category, pageable);
   }
 
   @GetMapping(params = "!page")

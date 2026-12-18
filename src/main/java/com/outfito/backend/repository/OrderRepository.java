@@ -13,16 +13,34 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
-  @Query("""
-      select o from OrderEntity o
-      where locate(:term, cast(o.id as string)) > 0
-         or locate(lower(:term), lower(o.shipFullName)) > 0
-         or locate(lower(:term), lower(o.user.fullName)) > 0
-         or locate(lower(:term), lower(o.user.email)) > 0
-         or locate(lower(:term), lower(cast(o.status as string))) > 0
-         or exists (select i.id from OrderItemEntity i where i.order = o
-                    and locate(lower(:term), lower(i.name)) > 0)
-      """)
+  String MATCH_ORDER = """
+        (locate(:term, cast(o.id as string)) > 0
+          or locate(lower(:term), lower(o.shipFullName)) > 0
+          or locate(lower(:term), lower(o.user.fullName)) > 0
+          or locate(lower(:term), lower(o.user.email)) > 0
+          or locate(lower(:term), lower(cast(o.status as string))) > 0
+          or locate(lower(:term), lower(i.name)) > 0
+          or locate(lower(:term), lower(cast(i.trackingStatus as string))) > 0
+          or exists (select r.id from ReturnRecord r where r.item = i and
+              (locate(:term, cast(r.id as string)) > 0
+               or locate(lower(:term), lower(r.status)) > 0
+               or locate(lower(:term), concat('return ', cast(r.id as string))) > 0
+               or locate(lower(:term), concat('return ', lower(r.status))) > 0
+               or locate(lower(:term), concat('return ', lower(i.name))) > 0
+               or locate(lower(:term), concat('return order ', cast(o.id as string))) > 0))
+          or exists (select r.id from ReplacementRecord r where r.item = i and
+              (locate(:term, cast(r.id as string)) > 0
+               or locate(lower(:term), lower(r.status)) > 0
+               or locate(lower(:term), concat('replacement ', cast(r.id as string))) > 0
+               or locate(lower(:term), concat('replacement ', lower(r.status))) > 0
+               or locate(lower(:term), concat('replacement ', lower(i.name))) > 0
+               or locate(lower(:term), concat('replacement order ', cast(o.id as string))) > 0)))
+      """;
+
+  @Query("select distinct o from OrderEntity o join o.items i where i.vendor.id = :vendorId and " + MATCH_ORDER)
+  Page<OrderEntity> searchVendor(@Param("vendorId") Long vendorId, @Param("term") String term, Pageable pageable);
+
+  @Query("select distinct o from OrderEntity o left join o.items i where " + MATCH_ORDER)
   Page<OrderEntity> searchAdmin(@Param("term") String term, Pageable pageable);
 
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

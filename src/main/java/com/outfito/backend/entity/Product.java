@@ -41,6 +41,7 @@ public class Product {
   @Column(nullable = false, precision = 2, scale = 1)
   private BigDecimal rating;
 
+  @org.hibernate.annotations.BatchSize(size = 100)
   @ElementCollection
   @CollectionTable(name = "product_sizes", joinColumns = @JoinColumn(name = "product_id"))
   @OrderColumn(name = "sort_order")
@@ -179,7 +180,7 @@ public class Product {
   }
 
   public List<String> getSizes() {
-    return sizes;
+    return sizes.isEmpty() ? List.of("Standard") : sizes;
   }
 
   public String getImage() {

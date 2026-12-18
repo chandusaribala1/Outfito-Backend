@@ -37,8 +37,10 @@ public class VendorController {
   }
 
   @GetMapping("/products")
-  public List<VendorProductResponse> products(Authentication auth) {
-    return vendors.products(auth.getName());
+  public List<VendorProductResponse> products(
+      Authentication auth, @RequestParam(defaultValue = "") String search,
+      @RequestParam(defaultValue = "") String category) {
+    return vendors.products(auth.getName(), search, category);
   }
 
   @PostMapping(value = "/products", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -82,8 +84,8 @@ public class VendorController {
 
   @GetMapping("/orders")
   public org.springframework.data.domain.Page<VendorOrderResponse> orders(
-      Authentication auth, org.springframework.data.domain.Pageable pageable) {
-    return vendors.orders(auth.getName(), pageable);
+      Authentication auth, @RequestParam(defaultValue = "") String search, org.springframework.data.domain.Pageable pageable) {
+    return vendors.orders(auth.getName(), pageable, search);
   }
 
   @PatchMapping("/orders/{orderId}/items/{itemId}/tracking")

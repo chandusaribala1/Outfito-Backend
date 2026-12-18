@@ -57,8 +57,21 @@ public class VendorService {
 
   @Transactional(readOnly = true)
   public List<VendorProductResponse> products(String email) {
+    return products(email, "");
+  }
+
+  @Transactional(readOnly = true)
+  public List<VendorProductResponse> products(String email, String search) {
+    return products(email, search, "");
+  }
+
+  @Transactional(readOnly = true)
+  public List<VendorProductResponse> products(String email, String search, String category) {
     User vendor = approvedVendor(email);
-    return products.findByVendor_IdOrderByCreatedAtDesc(vendor.getId()).stream()
+    var owned = category.isBlank()
+        ? products.findByVendor_IdOrderByCreatedAtDesc(vendor.getId())
+        : products.findByVendor_IdAndCategoryIgnoreCaseOrderByCreatedAtDesc(vendor.getId(), category);
+    return new ProductSearch(search).ranked(owned, true).stream()
         .map(VendorProductResponse::from)
         .toList();
   }
@@ -192,6 +205,12 @@ public class VendorService {
   @Transactional(readOnly = true)
   public org.springframework.data.domain.Page<VendorOrderResponse> orders(
       String email, Pageable pageable) {
+    return orders(email, pageable, "");
+  }
+
+  @Transactional(readOnly = true)
+  public org.springframework.data.domain.Page<VendorOrderResponse> orders(
+      String email, Pageable pageable, String search) {
     User vendor = approvedVendor(email);
     Pageable sortedPageable = PageRequest.of(
         pageable.getPageNumber(),
@@ -201,7 +220,9 @@ public class VendorService {
             Sort.Order.desc("id")
         )
     );
-    var page = orders.findVendorOrders(vendor.getId(), sortedPageable);
+    String term = search.strip().replaceFirst("^#(?=[0-9])", "");
+    var page = term.isEmpty() ? orders.findVendorOrders(vendor.getId(), sortedPageable)
+        : orders.searchVendor(vendor.getId(), term, sortedPageable);
     List<VendorOrderResponse> responses = vendorOrderResponses(page.getContent(), vendor.getId());
     return new org.springframework.data.domain.PageImpl<>(
         responses, sortedPageable, page.getTotalElements());
@@ -302,7 +323,7 @@ public class VendorService {
     return item.getVendor() != null && item.getVendor().getId().equals(vendorId);
   }
 
-  private User approvedVendor(String email) {
+  User approvedVendor(String email) {
     User vendor = findVendor(email);
     if (!"APPROVED".equals(vendor.getVendorStatus()))
       throw new AccessDeniedException("Vendor approval is required to use the portal.");

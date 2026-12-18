@@ -53,7 +53,16 @@ public class AdminService {
     );
     String term = search.strip().replaceFirst("^#(?=[0-9])", "");
     var page = term.isEmpty() ? orders.findAll(sortedPageable) : orders.searchAdmin(term, sortedPageable);
-    return page.map(OrderResponse::from);
+    var itemIds = page.stream().flatMap(order -> order.getItems().stream())
+        .map(item -> item.getId()).toList();
+    if (itemIds.isEmpty()) return page.map(OrderResponse::from);
+    var returnStatuses = new java.util.HashMap<Long, String>();
+    var replacementStatuses = new java.util.HashMap<Long, String>();
+    returns.findAllByItem_IdIn(itemIds)
+        .forEach(r -> returnStatuses.put(r.getItem().getId(), r.getStatus()));
+    replacements.findAllByItem_IdIn(itemIds)
+        .forEach(r -> replacementStatuses.put(r.getItem().getId(), r.getStatus()));
+    return page.map(order -> OrderResponse.from(order, returnStatuses, replacementStatuses));
   }
 
   @Transactional(readOnly = true)

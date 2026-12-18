@@ -45,6 +45,11 @@ public class ProductController {
     return ResponseEntity.ok(products.list(category, subcategory, search, size, maxPrice, sort));
   }
 
+  @GetMapping("/search/suggestions")
+  public List<String> suggestions(@RequestParam String search) {
+    return new com.outfito.backend.service.ProductSearch(search).suggestions();
+  }
+
   @GetMapping("/{id}")
   public ResponseEntity<ProductResponse> get(@PathVariable String id) {
     return ResponseEntity.ok(products.get(id));

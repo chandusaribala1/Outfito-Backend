@@ -36,6 +36,24 @@ class VendorServiceTest {
   @Mock ReplacementRepository replacements;
 
   @Test
+  void searchUsesAuthenticatedVendorForProductsAndOrders() {
+    var vendor = new User("Seller", "seller@example.com", "9876543210", "hash", List.of("Clothing"));
+    vendor.setVendorStatus("APPROVED");
+    org.springframework.test.util.ReflectionTestUtils.setField(vendor, "id", 42L);
+    when(users.findByEmail(vendor.getEmail())).thenReturn(Optional.of(vendor));
+    var service = new VendorService(users, products, orders, cartItems, images, stockNotifications,
+        returns, replacements);
+    when(orders.searchVendor(eq(42L), eq("return 8"), any()))
+        .thenReturn(org.springframework.data.domain.Page.empty());
+    service.products(vendor.getEmail(), "pants");
+    service.orders(vendor.getEmail(), org.springframework.data.domain.PageRequest.of(0, 10), "return 8");
+    verify(products).findByVendor_IdOrderByCreatedAtDesc(42L);
+    verify(orders).searchVendor(eq(42L), eq("return 8"), any());
+    verify(orders, never()).searchAdmin(any(), any());
+    verify(products, never()).inventoryCandidates();
+  }
+
+  @Test
   void pendingVendorCannotUseProductPortal() {
     User vendor =
         new User("Seller", "seller@example.com", "9876543210", "hash", List.of("Clothing"));
